@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; connect-src 'self' blob: data: ws://127.0.0.1:* ws://localhost:*; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f6f6f4" />
+    <title>MotionMirror · 动作捕捉</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand"><img src="/mark.svg" alt="" />MotionMirror</div>
+      <span class="linkstate" id="health">正在连接</span>
+      <div class="spacer"></div>
+      <button class="icon" id="tips" title="操作指南"><i data-lucide="circle-help"></i></button>
+      <button id="open"><i data-lucide="folder-open"></i>导入<span class="extra">文件</span></button>
+      <button class="dark" id="camera"><i data-lucide="video"></i><span>打开摄像头</span></button>
+      <input type="file" hidden id="mediaFile" accept="video/*,.json" />
+      <input type="file" hidden id="avatarFile" accept=".glb" />
+    </header>
+    <main>
+      <aside>
+        <section class="card input">
+          <h2>
+            <i data-lucide="scan-line"></i>动作输入<button
+              id="sample"
+              class="quiet"
+              title="载入示例动作"
+            >
+              <i data-lucide="rotate-ccw"></i>示例
+            </button>
+          </h2>
+          <div class="preview">
+            <video id="video" playsinline muted hidden></video>
+            <canvas id="pose"></canvas>
+            <span id="feed">SAMPLE</span><span id="rate">5 FPS</span>
+          </div>
+          <div class="filename">
+            <i data-lucide="film"></i><span id="filename">深蹲练习</span><span class="spacer"></span
+            ><span id="joints">33 点</span>
+          </div>
+        </section>
+        <section class="card options">
+          <h2><i data-lucide="sliders-horizontal"></i>动作设置</h2>
+          <label for="detector"
+            >人体定位<select id="detector">
+              <option value="pose">MediaPipe</option>
+              <option value="yolo" disabled>YOLO11 + Pose</option>
+            </select></label
+          >
+          <label for="smooth">动作平滑<output id="amount">56%</output></label>
+          <input type="range" min="0" max="100" value="56" id="smooth" />
+          <hr />
+          <label
+            ><i data-lucide="flip-horizontal-2"></i>镜像动作<input type="checkbox" checked id="mirror"
+          /></label>
+          <label><i data-lucide="waypoints"></i>骨骼标记<input type="checkbox" id="bones" /></label>
+          <label><i data-lucide="spline"></i>手腕轨迹<input type="checkbox" id="trail" /></label>
+        </section>
+      </aside>
+      <div class="studio">
+        <section id="viewport">
+          <div id="stage"></div>
+          <div class="bar">
+            <div class="group">
+              <i data-lucide="box"></i>
+              <select id="avatar" aria-label="角色">
+                <option value="">Orbit</option>
+              </select>
+              <button id="addModel" class="icon" title="导入本地 GLB 角色">
+                <i data-lucide="plus"></i>
+              </button>
+            </div>
+            <button class="icon glass" id="expand" title="放大视图">
+              <i data-lucide="maximize"></i>
+            </button>
+          </div>
+          <div class="views group" id="views">
+            <button data-view="front" class="selected">正面</button><button data-view="side">侧面</button
+            ><button data-view="back">背面</button><button data-view="iso">透视</button>
+          </div>
+          <button class="icon glass" id="home" title="视角复位 (F)"><i data-lucide="focus"></i></button>
+          <div id="toast" role="status" hidden></div>
+        </section>
+        <section class="card timeline">
+          <div class="controls">
+            <button id="back" class="icon" title="向后步进 (←)"><i data-lucide="skip-back"></i></button>
+            <button id="play" class="icon dark" title="播放或暂停 (空格)">
+              <i data-lucide="play"></i>
+            </button>
+            <button id="next" class="icon" title="向前步进 (→)">
+              <i data-lucide="skip-forward"></i>
+            </button>
+            <span id="clock">00:00.0</span
+            ><span class="duration">/ <span id="length">00:13.0</span></span>
+            <div class="spacer"></div>
+            <button id="loop" aria-pressed="true" class="icon" title="循环播放">
+              <i data-lucide="repeat"></i>
+            </button>
+            <select id="speed" aria-label="播放速度">
+              <option value=".25">0.25×</option>
+              <option value=".5">0.5×</option>
+              <option selected value="1">1.0×</option>
+              <option value="1.5">1.5×</option>
+              <option value="2">2.0×</option>
+            </select>
+            <button id="record" hidden><b></b>录制</button>
+            <button id="save"><i data-lucide="download"></i>导出<span class="extra">动作</span></button>
+          </div>
+          <div class="track">
+            <canvas id="ticks"></canvas
+            ><input
+              aria-label="动作时间轴"
+              type="range"
+              min="0"
+              max="13"
+              step="0.001"
+              value="0"
+              id="scrub"
+            />
+          </div>
+        </section>
+      </div>
+    </main>
+    <dialog id="modal">
+      <button class="icon close" aria-label="关闭"><i data-lucide="x"></i></button>
+      <article id="guide">
+        <h2>使用 MotionMirror</h2>
+        <p>
+          打开摄像头，或导入一段单人全身视频。身体关节由本机识别。正面站立，确保手脚在画面中，识别会更稳定。
+        </p>
+        <p>
+          拖动人物旋转视角，滚轮缩放。点角色旁的加号可以加载带 UE Mannequin 兼容骨骼、蒙皮和贴图的本地
+          GLB。默认人偶无需额外文件。
+        </p>
+        <p>
+          摄像头模式点击录制，停止后查看回放。导入视频会一边播放一边提取动作。导出只包含已识别的关节和时间，不含原视频。导出的
+          JSON 可以再次导入。
+        </p>
+        <p>
+          单目姿态以髋部为中心估计，角色原地模仿动作，不恢复真实行走距离。YOLO11 需在项目虚拟环境安装
+          requirements-yolo.txt，并放入官方权重 models/yolo11n.pt 后重启。
+        </p>
+        <p>
+          示例关节提取自
+          <a
+            href="https://github.com/tensorflow/tfjs-models/tree/master/pose-detection/test_data"
+            target="_blank"
+            rel="noreferrer"
+            >TensorFlow.js 的深蹲测试视频</a
+          >。视频模式下方向键每次跳转约 33 毫秒。
+        </p>
+        <div class="keys">
+          <kbd>空格</kbd>播放 / 暂停　<kbd>←</kbd><kbd>→</kbd>步进　<kbd>F</kbd>复位
+        </div>
+      </article>
+      <article id="formats" hidden>
+        <h2>导出动作</h2>
+        <p id="summary"></p>
+        <button data-format="json">JSON　保存骨骼并回放</button
+        ><button data-format="csv">CSV　分析关节坐标</button>
+      </article>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
